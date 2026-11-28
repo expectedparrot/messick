@@ -12,6 +12,8 @@ simulation findings distinct from evidence about humans.
 Messick does not execute model inference, operate Humanize, certify an
 instrument globally, or write the final branded research report.
 
+Planning a study with Messick? Read the [workflow guide](GUIDE.md) before drafting the plan. It is available before installation.
+
 ## Copy and paste into Codex or Claude Code
 
 ```text
