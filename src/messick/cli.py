@@ -19,6 +19,8 @@ def command(parent,name): return parent.add_parser(name).add_subparsers(dest="ac
 def parser():
     p=StrictParser(prog="messick",description="Pretest and validate structured research instruments."); p.add_argument("--version",action="version",version=f"messick {__version__}"); p.add_argument("--project-dir",type=Path,default=Path.cwd()); p.add_argument("--human",action="store_true"); sub=p.add_subparsers(dest="area",required=True,parser_class=StrictParser)
     x=sub.add_parser("init"); x.add_argument("--title",required=True); x=sub.add_parser("validate"); x.add_argument("--strict",action="store_true"); sub.add_parser("doctor"); sub.add_parser("inspect")
+    for name in ("guide", "next"):
+        sub.add_parser(name).set_defaults(area="agent", action=name)
     a=command(sub,"agent"); [a.add_parser(x) for x in ("guide","next","status","history")]; d=command(a,"docs"); d.add_parser("list"); x=d.add_parser("show"); x.add_argument("topic")
     i=command(sub,"instrument"); x=i.add_parser("import"); x.add_argument("--survey",type=Path,required=True); x.add_argument("--message",default=""); x.add_argument("--expected-project-revision","--expected-revision",dest="expected_revision",type=int,help="optimistic-lock integer from project.revision (not an instrument ID such as v002)"); x=i.add_parser("show"); x.add_argument("--revision"); i.add_parser("list"); x=i.add_parser("compare"); x.add_argument("--from",dest="from_revision",required=True); x.add_argument("--to",dest="to_revision",required=True); x=i.add_parser("export"); x.add_argument("--revision",required=True); x.add_argument("--output",type=Path,required=True); x=i.add_parser("set-current"); x.add_argument("--revision",required=True)
     for singular in ("intent","issue"):
@@ -236,6 +238,14 @@ def execute(a,s):
     if a.area=="init": return s.init(a.title),{},[]
     if a.area=="doctor":
         edsl_available=importlib.util.find_spec("edsl") is not None; checks={"python":{"ok":sys.version_info>=(3,11)},"edsl":{"ok":edsl_available,"optional_for_static_review":True},"ep":{"ok":shutil.which("ep") is not None},"project":{"ok":s.exists},"schema":{"ok":not s.exists or s.load().get("schema_version")==1},"humanize":{"ok":shutil.which("humanize") is not None,"optional":True}}; warnings=[] if checks["ep"]["ok"] else [{"code":"EP_NOT_FOUND","message":"`ep` is unavailable."}]; return {"checks":checks},{},warnings
+    if a.area == "agent" and a.action == "guide":
+        return {"principles":["Validate interpretations and uses, never instruments globally.","Keep simulated and human evidence distinct.","Execute inference only through ep."],"control_surface":"messick agent next","package_builders":["messick agents create","messick models create"],"bounded_review":"messick pretest findings --limit 20"},{},[]
+    if a.area == "agent" and a.action == "next" and not s.exists:
+        recommendation = action(
+            s, "init", ["init", "--title", "<title>"], True, "Initialize the pretest workspace.",
+            {"title": field("string", "Name of the pretest.", "--title")},
+        )
+        return {"recommended_action": recommendation}, {}, []
     s.require(); state=s.load()
     if a.area=="agents":
         package=create_agents_package(s,a.input,a.output); return {"agent_list":package},{"agent_list":package["path"]},[]
@@ -336,7 +346,6 @@ def execute(a,s):
         ls,lr=source_rows(s,a.left); rs,rr=source_rows(s,a.right); result=compare_rows(lr,rr); result.update({"left":{"source_id":a.left,"source_type":ls["source_type"],"sample_description":ls["sample_description"]},"right":{"source_id":a.right,"source_type":rs["source_type"],"sample_description":rs["sample_description"]},"comparability_notes":ls.get("comparability_notes",[])+rs.get("comparability_notes",[])}); rec,path=artifact(s,"source_comparison",result); s.mutate("sources.compared",{}); return {"left":result["left"],"right":result["right"],"left_n":result["left_n"],"right_n":result["right_n"],"item_count":len(result["items"]),"pooled":False,"equivalence_claimed":False},{"analysis":str(path)},[]
     if a.area=="validation":return {"validation":evaluate_intent(s,a.intent)},{},[]
     if a.area=="agent":
-        if a.action=="guide":return {"principles":["Validate interpretations and uses, never instruments globally.","Keep simulated and human evidence distinct.","Execute inference only through ep."],"control_surface":"messick agent next","package_builders":["messick agents create","messick models create"],"bounded_review":"messick pretest findings --limit 20"},{},[]
         if a.action=="next":return {"recommended_action":next_action(s)},{},[]
         if a.action=="status":return {"project":state,"counts":{k:len(s.records(k)) for k in ("instruments","intents","scales","sources","issues","decisions","analyses","validations")}},{},[]
         if a.action=="history":return {"events":s.records("events")},{},[]
